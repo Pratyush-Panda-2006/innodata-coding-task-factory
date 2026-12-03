@@ -1,0 +1,7 @@
+[
+  "tests/test_feature_option_exclusivity.py::test_exclusive_with_allows_single_option",
+  "tests/test_feature_option_exclusivity.py::test_exclusive_with_rejects_both_options",
+  "tests/test_feature_option_exclusivity.py::test_exclusive_with_ignores_default_values",
+  "tests/test_feature_option_exclusivity.py::test_required_with_enforces_dependency",
+  "tests/test_feature_option_exclusivity.py::test_option_to_info_dict_exposes_constraints"
+]

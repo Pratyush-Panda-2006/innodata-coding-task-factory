@@ -1,0 +1,5 @@
+[
+  "tests/test_feature_context_state_env.py::test_context_state_inheritance_and_isolation",
+  "tests/test_feature_context_state_env.py::test_context_require_state_checks_missing_and_type",
+  "tests/test_feature_context_state_env.py::test_context_resolve_envvar_hierarchy"
+]

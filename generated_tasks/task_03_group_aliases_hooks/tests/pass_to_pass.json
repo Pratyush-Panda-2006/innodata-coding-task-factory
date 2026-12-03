@@ -1,0 +1,14 @@
+[
+  "tests/test_abort_interrupt.py::test_interrupt_while_reporting_abort[prompt-None]",
+  "tests/test_arguments.py::test_nargs_star",
+  "tests/test_basic.py::test_basic_functionality",
+  "tests/test_chain.py::test_basic_chaining",
+  "tests/test_command_decorators.py::test_command_no_parens",
+  "tests/test_commands.py::test_other_command_invoke",
+  "tests/test_compat.py::test_is_jupyter_kernel_output",
+  "tests/test_context.py::test_ensure_context_objects",
+  "tests/test_custom_classes.py::test_command_context_class",
+  "tests/test_defaults.py::test_basic_defaults[42-type0-42.0-float]",
+  "tests/test_deprecations.py::test_attr_deprecated[click-get_binary_stream-_get_binary_stream]",
+  "tests/test_exceptions/test_FileError.py::test_file_error_surrogates"
+]

@@ -1,0 +1,6 @@
+[
+  "tests/test_feature_group_aliases_hooks.py::test_group_command_aliases_invoke",
+  "tests/test_feature_group_aliases_hooks.py::test_group_help_displays_aliases_without_duplicates",
+  "tests/test_feature_group_aliases_hooks.py::test_group_before_and_after_command_hooks",
+  "tests/test_feature_group_aliases_hooks.py::test_add_command_with_aliases"
+]

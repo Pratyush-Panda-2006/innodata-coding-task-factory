@@ -1,0 +1,80 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..114169c 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1393,10 +1393,39 @@ class Command:
+                 ).format(args=" ".join(map(str, args)))
+             )
+ 
++        if not ctx.resilient_parsing:
++            self._validate_option_constraints(ctx)
++
+         ctx.args = args
+         ctx._opt_prefixes.update(parser._opt_prefixes)
+         return args
+ 
++    def _validate_option_constraints(self, ctx: Context) -> None:
++        """Enforce Option.exclusive_with and Option.required_with constraints."""
++        params = self.get_params(ctx)
++
++        def _is_explicit(param_name: str | None) -> bool:
++            if not param_name:
++                return False
++            src = ctx.get_parameter_source(param_name)
++            return src is not None and src != ParameterSource.DEFAULT
++
++        for param in params:
++            if not isinstance(param, Option) or not _is_explicit(param.name):
++                continue
++            for other in param.exclusive_with:
++                if _is_explicit(other):
++                    raise UsageError(
++                        f"Illegal usage: option '{param.name}' is mutually exclusive with '{other}'.",
++                        ctx=ctx,
++                    )
++            for req in param.required_with:
++                if not _is_explicit(req):
++                    raise UsageError(
++                        f"Illegal usage: option '{param.name}' requires '{req}'.",
++                        ctx=ctx,
++                    )
++
+     def invoke(self, ctx: Context) -> t.Any:
+         """Given a context, this invokes the attached callback (if it exists)
+         in the right way.
+@@ -2979,6 +3008,8 @@ class Option(Parameter):
+     show_default: bool | str | None
+     show_choices: bool
+     show_envvar: bool
++    exclusive_with: tuple[str, ...]
++    required_with: tuple[str, ...]
+ 
+     def __init__(
+         self,
+@@ -2999,6 +3030,8 @@ class Option(Parameter):
+         show_choices: bool = True,
+         show_envvar: bool = False,
+         deprecated: bool | str = False,
++        exclusive_with: cabc.Sequence[str] | None = None,
++        required_with: cabc.Sequence[str] | None = None,
+         **attrs: t.Any,
+     ) -> None:
+         super().__init__(
+@@ -3053,6 +3086,8 @@ class Option(Parameter):
+         self.show_default = show_default
+         self.show_choices = show_choices
+         self.show_envvar = show_envvar
++        self.exclusive_with = tuple(exclusive_with) if exclusive_with else ()
++        self.required_with = tuple(required_with) if required_with else ()
+ 
+         # Phase 5: validate. Raises on illegal kwarg combinations.
+         self._validate(prompt, deprecated)
+@@ -3216,6 +3251,8 @@ class Option(Parameter):
+             flag_value=self.flag_activation_value,
+             count=self.count,
+             hidden=self.hidden,
++            exclusive_with=self.exclusive_with,
++            required_with=self.required_with,
+         )
+         return info_dict
+ 

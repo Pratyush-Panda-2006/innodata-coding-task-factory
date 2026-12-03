@@ -1,0 +1,159 @@
+diff --git a/src/click/__init__.py b/src/click/__init__.py
+index a34ab02..27e2910 100644
+--- a/src/click/__init__.py
++++ b/src/click/__init__.py
+@@ -20,6 +20,7 @@ from .decorators import command as command
+ from .decorators import confirmation_option as confirmation_option
+ from .decorators import custom_version_option as custom_version_option
+ from .decorators import group as group
++from .decorators import help_format_option as help_format_option
+ from .decorators import help_option as help_option
+ from .decorators import make_pass_decorator as make_pass_decorator
+ from .decorators import option as option
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..e0f216a 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1256,6 +1256,104 @@ class Command:
+ 
+         return text.strip()
+ 
++    def get_help_data(self, ctx: Context) -> dict[str, t.Any]:
++        """Return structured help metadata for JSON/Markdown export."""
++        help_text = ""
++        if self.help is not None:
++            help_text = inspect.cleandoc(self.help).partition("\f")[0].strip()
++
++        options_data: list[dict[str, t.Any]] = []
++        arguments_data: list[dict[str, t.Any]] = []
++
++        for param in self.get_params(ctx):
++            if isinstance(param, Option):
++                if param.hidden:
++                    continue
++                default_val = param._hide_unset(param._resolve_lazy_default(param.default))
++                if callable(default_val):
++                    default_val = repr(default_val)
++                options_data.append(
++                    {
++                        "name": param.name,
++                        "opts": list(param.opts),
++                        "secondary_opts": list(param.secondary_opts),
++                        "type": param.type.name,
++                        "required": param.required,
++                        "default": default_val,
++                        "help": param.help or "",
++                    }
++                )
++            elif isinstance(param, Argument):
++                arguments_data.append(
++                    {
++                        "name": param.name,
++                        "type": param.type.name,
++                        "required": param.required,
++                        "nargs": param.nargs,
++                        "help": param.help or "",
++                    }
++                )
++
++        data: dict[str, t.Any] = {
++            "name": ctx.info_name or self.name or "",
++            "usage": self.get_usage(ctx).strip(),
++            "help": help_text,
++            "options": options_data,
++            "arguments": arguments_data,
++        }
++
++        if isinstance(self, Group):
++            cmds: list[dict[str, str]] = []
++            for sub_name in self.list_commands(ctx):
++                sub_cmd = self.get_command(ctx, sub_name)
++                if sub_cmd is None or sub_cmd.hidden:
++                    continue
++                cmds.append(
++                    {
++                        "name": sub_name,
++                        "help": sub_cmd.get_short_help_str(),
++                    }
++                )
++            data["commands"] = cmds
++
++        return data
++
++    def format_help_json(self, ctx: Context, indent: int = 2) -> str:
++        """Render structured help metadata as a JSON string."""
++        import json
++
++        return json.dumps(self.get_help_data(ctx), indent=indent, default=str)
++
++    def format_help_markdown(self, ctx: Context) -> str:
++        """Render structured help metadata as Markdown documentation."""
++        data = self.get_help_data(ctx)
++        lines: list[str] = [f"# {data['name']}"]
++        if data["help"]:
++            lines.extend(["", data["help"]])
++        lines.extend(["", "## Usage", "", "```", data["usage"], "```"])
++
++        if data["arguments"]:
++            lines.extend(["", "## Arguments", ""])
++            for arg in data["arguments"]:
++                req = " (required)" if arg["required"] else ""
++                desc = f" — {arg['help']}" if arg["help"] else ""
++                lines.append(f"- `{arg['name']}` (`{arg['type']}`){req}{desc}")
++
++        if data["options"]:
++            lines.extend(["", "## Options", ""])
++            for opt in data["options"]:
++                flags = ", ".join(f"`{f}`" for f in [*opt["opts"], *opt["secondary_opts"]])
++                desc = f" — {opt['help']}" if opt["help"] else ""
++                lines.append(f"- {flags} (`{opt['type']}`){desc}")
++
++        if data.get("commands"):
++            lines.extend(["", "## Commands", ""])
++            for cmd in data["commands"]:
++                desc = f" — {cmd['help']}" if cmd["help"] else ""
++                lines.append(f"- `{cmd['name']}`{desc}")
++
++        return "\n".join(lines)
++
+     def format_help(self, ctx: Context, formatter: HelpFormatter) -> None:
+         """Writes the help into the formatter if it exists.
+ 
+diff --git a/src/click/decorators.py b/src/click/decorators.py
+index 0c7b6c4..3658ba2 100644
+--- a/src/click/decorators.py
++++ b/src/click/decorators.py
+@@ -623,3 +623,33 @@ def help_option(*param_decls: str, **kwargs: t.Any) -> t.Callable[[FC], FC]:
+     kwargs.setdefault("callback", show_help)
+ 
+     return option(*param_decls, **kwargs)
++
++
++def help_format_option(*param_decls: str, **kwargs: t.Any) -> t.Callable[[FC], FC]:
++    """Pre-configured ``--help-format`` option supporting ``text``, ``json``,
++    and ``markdown`` output formats.
++    """
++    from .types import Choice
++
++    def show_formatted_help(ctx: Context, param: Parameter, value: str | None) -> None:
++        if not value or ctx.resilient_parsing:
++            return
++        fmt = value.lower()
++        if fmt == "json":
++            echo(ctx.command.format_help_json(ctx), color=ctx.color)
++        elif fmt == "markdown":
++            echo(ctx.command.format_help_markdown(ctx), color=ctx.color)
++        else:
++            echo(ctx.get_help(), color=ctx.color)
++        ctx.exit()
++
++    if not param_decls:
++        param_decls = ("--help-format",)
++
++    kwargs.setdefault("type", Choice(["text", "json", "markdown"], case_sensitive=False))
++    kwargs.setdefault("expose_value", False)
++    kwargs.setdefault("is_eager", True)
++    kwargs.setdefault("help", _("Show help in the specified format and exit."))
++    kwargs.setdefault("callback", show_formatted_help)
++
++    return option(*param_decls, **kwargs)

@@ -1,0 +1,5 @@
+[
+  "tests/test_feature_structured_help_export.py::test_help_format_json_output",
+  "tests/test_feature_structured_help_export.py::test_help_format_markdown_output",
+  "tests/test_feature_structured_help_export.py::test_help_data_excludes_hidden_options_and_commands"
+]

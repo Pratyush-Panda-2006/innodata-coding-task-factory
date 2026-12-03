@@ -1,0 +1,30 @@
+version = "1.0"
+
+[task]
+name = "pallets-click/task_05_structured_help_export"
+id = "task_05_structured_help_export"
+title = "Structured JSON & Markdown Help Export"
+repo = "https://github.com/pallets/click"
+base_commit = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+language = "python"
+license = "BSD-3-Clause"
+category = "help_formatter_output"
+
+[metadata]
+author_name = "Coding Task Factory"
+difficulty = "medium"
+category = "help_formatter_output"
+tags = ["python", "cli", "click", "help_formatter_output"]
+
+[verifier]
+timeout_sec = 300.0
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 2048
+storage_mb = 10240
+allow_internet = false

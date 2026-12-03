@@ -1,0 +1,30 @@
+version = "1.0"
+
+[task]
+name = "pallets-click/task_02_duration_param_type"
+id = "task_02_duration_param_type"
+title = "DurationParamType for Human-Readable Time Spans"
+repo = "https://github.com/pallets/click"
+base_commit = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+language = "python"
+license = "BSD-3-Clause"
+category = "param_type_coercion"
+
+[metadata]
+author_name = "Coding Task Factory"
+difficulty = "medium"
+category = "param_type_coercion"
+tags = ["python", "cli", "click", "param_type_coercion"]
+
+[verifier]
+timeout_sec = 300.0
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 2048
+storage_mb = 10240
+allow_internet = false

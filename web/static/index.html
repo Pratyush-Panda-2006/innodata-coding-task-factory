@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coding Task Factory — Harbor v0.25.x</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Top Header / Control Panel -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Harbor v0.25.x</span>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">pallets/click @ 8.5.1</span>
+          <span id="dockerBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">Checking Docker...</span>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight text-white mt-2">Coding Task Factory</h1>
+        <p class="text-sm text-slate-400">Automated feature-task synthesis, Harbor packaging, nop/oracle verification &amp; mutation testing</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <select id="providerSelect" class="bg-slate-800 border border-slate-700 text-slate-200 text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="builtin">Provider: Built-in (Deterministic)</option>
+          <option value="anthropic">Provider: Anthropic Claude</option>
+          <option value="openai">Provider: OpenAI</option>
+          <option value="gemini">Provider: Google Gemini</option>
+        </select>
+
+        <button id="btnGenerate" onclick="triggerGenerate()" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow transition">
+          <span>Generate &amp; Validate 5 Tasks</span>
+        </button>
+
+        <button id="btnValidate" onclick="triggerValidate()" class="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-sm font-medium px-4 py-2 rounded-xl border border-slate-700 transition">
+          Re-Validate
+        </button>
+
+        <button id="btnExport" onclick="triggerExport()" class="inline-flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-500 text-white text-sm font-semibold px-4 py-2 rounded-xl transition">
+          Export Evidence
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Pipeline Logs -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Pipeline Execution Log</h2>
+        <span id="runStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Idle</span>
+      </div>
+      <pre id="logBox" class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 font-mono h-40 overflow-y-auto whitespace-pre-wrap">Ready. Click "Generate & Validate 5 Tasks" or inspect existing packages below.</pre>
+    </section>
+
+    <!-- Validation Matrix Table -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold text-white">Harbor Validation Matrix (<code class="text-indigo-300">nop</code> vs <code class="text-emerald-300">oracle</code>)</h2>
+        <span id="exportBanner" class="text-xs text-emerald-400 hidden"></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+              <th class="py-3 px-3">Task ID</th>
+              <th class="py-3 px-3">Category</th>
+              <th class="py-3 px-3 text-center">nop Reward</th>
+              <th class="py-3 px-3 text-center">oracle Reward</th>
+              <th class="py-3 px-3 text-center">Regression</th>
+              <th class="py-3 px-3 text-center">Feature Tests</th>
+              <th class="py-3 px-3 text-center">Mutation</th>
+              <th class="py-3 px-3">Mode</th>
+              <th class="py-3 px-3 text-right">Latency</th>
+              <th class="py-3 px-3 text-center">Status</th>
+            </tr>
+          </thead>
+          <tbody id="matrixBody" class="divide-y divide-slate-800/70">
+            <tr><td colspan="10" class="py-6 text-center text-slate-500">No validation data loaded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Task Explorer & Inspector -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-4 space-y-3">
+        <h2 class="text-lg font-semibold text-white">Generated Task Packages (5)</h2>
+        <div id="taskCards" class="space-y-3"></div>
+      </div>
+
+      <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3 mb-4">
+          <div>
+            <h3 id="inspectorTitle" class="text-base font-semibold text-white">Select a task to inspect</h3>
+            <p id="inspectorMeta" class="text-xs text-slate-400"></p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="setTab('instruction')" data-tab="instruction" class="tab-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white">instruction.md</button>
+            <button onclick="setTab('patch')" data-tab="patch" class="tab-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 text-slate-300">solution/fix.patch</button>
+            <button onclick="setTab('tests')" data-tab="tests" class="tab-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 text-slate-300">tests &amp; JSON</button>
+            <button onclick="setTab('logs')" data-tab="logs" class="tab-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 text-slate-300">Harbor Logs</button>
+          </div>
+        </div>
+        <div id="inspectorContent" class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs font-mono text-slate-300 overflow-auto max-h-[520px] whitespace-pre-wrap"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let currentState = null;
+    let selectedTaskId = null;
+    let activeTab = 'instruction';
+    let pollTimer = null;
+
+    function escapeHtml(str) {
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function colorizeDiff(diffText) {
+      return diffText.split('\n').map(line => {
+        const esc = escapeHtml(line);
+        if (line.startsWith('+') && !line.startsWith('+++')) {
+          return `<span class="text-emerald-400 bg-emerald-950/40 block">${esc}</span>`;
+        }
+        if (line.startsWith('-') && !line.startsWith('---')) {
+          return `<span class="text-rose-400 bg-rose-950/40 block">${esc}</span>`;
+        }
+        if (line.startsWith('@@')) {
+          return `<span class="text-cyan-400 block">${esc}</span>`;
+        }
+        if (line.startsWith('diff ') || line.startsWith('index ') || line.startsWith('---') || line.startsWith('+++')) {
+          return `<span class="text-amber-300 font-semibold block">${esc}</span>`;
+        }
+        return `<span class="text-slate-300 block">${esc}</span>`;
+      }).join('');
+    }
+
+    async function fetchStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      currentState = data;
+
+      const dockerBadge = document.getElementById('dockerBadge');
+      if (data.docker_available) {
+        dockerBadge.textContent = 'Docker: Online (Harbor CLI)';
+        dockerBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      } else {
+        dockerBadge.textContent = 'Docker: Offline (Local Verifier)';
+        dockerBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      }
+
+      document.getElementById('btnGenerate').disabled = data.is_running;
+      document.getElementById('btnValidate').disabled = data.is_running;
+
+      const run = data.run;
+      if (run) {
+        document.getElementById('runStatusBadge').textContent = `${run.status.toUpperCase()} (${run.run_id})`;
+        if (run.logs && run.logs.length) {
+          const logBox = document.getElementById('logBox');
+          logBox.textContent = run.logs.join('\n');
+          logBox.scrollTop = logBox.scrollHeight;
+        }
+        renderMatrix(run.validations || [], data.category_labels || {});
+        renderCards(run.tasks || [], run.validations || [], data.category_labels || {});
+      }
+
+      if (!data.is_running && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function renderMatrix(validations, labels) {
+      const tbody = document.getElementById('matrixBody');
+      if (!validations.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-slate-500">No validation runs yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = validations.map(v => {
+        const nopOk = v.nop_reward === 0.0;
+        const oraOk = v.oracle_reward === 1.0;
+        const mutOk = v.mutation_result && v.mutation_result.passed;
+        const statusCls = v.status === 'PASSED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border-rose-500/30';
+        return `
+          <tr class="hover:bg-slate-800/40 cursor-pointer" onclick="selectTask('${v.task_id}')">
+            <td class="py-3 px-3 font-mono text-xs text-indigo-300">${escapeHtml(v.task_id)}</td>
+            <td class="py-3 px-3 text-xs text-slate-300">${escapeHtml(labels[v.category] || v.category)}</td>
+            <td class="py-3 px-3 text-center font-mono text-xs ${nopOk ? 'text-emerald-400' : 'text-rose-400'}">${v.nop_reward.toFixed(1)}</td>
+            <td class="py-3 px-3 text-center font-mono text-xs ${oraOk ? 'text-emerald-400' : 'text-rose-400'}">${v.oracle_reward.toFixed(1)}</td>
+            <td class="py-3 px-3 text-center text-xs text-slate-300">${v.oracle_passed_regression}/${v.oracle_total_regression}</td>
+            <td class="py-3 px-3 text-center text-xs text-slate-300">${v.oracle_passed_feature}/${v.oracle_total_feature}</td>
+            <td class="py-3 px-3 text-center text-xs ${mutOk ? 'text-emerald-400' : 'text-rose-400'}">${mutOk ? 'PASS' : 'FAIL'}</td>
+            <td class="py-3 px-3 text-xs text-slate-400 font-mono">${escapeHtml(v.harbor_mode)}</td>
+            <td class="py-3 px-3 text-right text-xs text-slate-400">${v.latency_sec}s</td>
+            <td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded-full text-xs font-semibold border ${statusCls}">${v.status}</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderCards(tasks, validations, labels) {
+      const container = document.getElementById('taskCards');
+      if (!tasks.length) {
+        container.innerHTML = '<div class="text-sm text-slate-500">No tasks packaged yet.</div>';
+        return;
+      }
+      if (!selectedTaskId && tasks.length) {
+        selectedTaskId = tasks[0].task_id;
+      }
+      const valMap = Object.fromEntries(validations.map(v => [v.task_id, v]));
+      container.innerHTML = tasks.map(t => {
+        const v = valMap[t.task_id];
+        const active = t.task_id === selectedTaskId;
+        const border = active ? 'border-indigo-500 bg-slate-800/80' : 'border-slate-800 bg-slate-900 hover:border-slate-700';
+        const badge = v ? (v.status === 'PASSED' ? '<span class="text-xs text-emerald-400 font-semibold">PASSED</span>' : '<span class="text-xs text-rose-400 font-semibold">FAILED</span>') : '';
+        return `
+          <div onclick="selectTask('${t.task_id}')" class="cursor-pointer rounded-xl border p-4 transition ${border}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs text-indigo-300">${escapeHtml(t.task_id)}</span>
+              ${badge}
+            </div>
+            <div class="text-sm font-semibold text-white mt-1">${escapeHtml(t.title)}</div>
+            <div class="text-xs text-slate-400 mt-1">${escapeHtml(labels[t.category] || t.category)}</div>
+            <div class="text-[11px] text-slate-500 font-mono mt-2">base: ${escapeHtml((t.harbor_config?.base_commit || '').slice(0, 12))} | f2p: ${(t.fail_to_pass || []).length}</div>
+          </div>
+        `;
+      }).join('');
+      renderInspector();
+    }
+
+    function selectTask(taskId) {
+      selectedTaskId = taskId;
+      if (currentState && currentState.run) {
+        renderCards(currentState.run.tasks || [], currentState.run.validations || [], currentState.category_labels || {});
+      }
+    }
+
+    function setTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tab;
+        btn.className = isCurrent
+          ? 'tab-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white'
+          : 'tab-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 text-slate-300';
+      });
+      renderInspector();
+    }
+
+    function renderInspector() {
+      const run = currentState?.run;
+      if (!run || !selectedTaskId) return;
+      const task = (run.tasks || []).find(t => t.task_id === selectedTaskId);
+      const val = (run.validations || []).find(v => v.task_id === selectedTaskId);
+      if (!task) return;
+
+      document.getElementById('inspectorTitle').textContent = `${task.task_id} — ${task.title}`;
+      document.getElementById('inspectorMeta').textContent = `Category: ${task.category} | Base Commit: ${task.harbor_config?.base_commit || ''}`;
+
+      const box = document.getElementById('inspectorContent');
+      if (activeTab === 'instruction') {
+        box.textContent = task.instruction_md;
+      } else if (activeTab === 'patch') {
+        box.innerHTML = colorizeDiff(task.fix_patch);
+      } else if (activeTab === 'tests') {
+        box.textContent =
+          `=== fail_to_pass.json ===\n${JSON.stringify(task.fail_to_pass, null, 2)}\n\n` +
+          `=== pass_to_pass.json ===\n${JSON.stringify(task.pass_to_pass, null, 2)}\n\n` +
+          `=== tests/${task.test_file_name} ===\n${task.test_code}`;
+      } else if (activeTab === 'logs') {
+        if (!val) {
+          box.textContent = 'No validation logs available for this task yet.';
+        } else {
+          box.textContent =
+            `=== MUTATION TEST ===\n${JSON.stringify(val.mutation_result, null, 2)}\n\n` +
+            `=== NOP LOG (reward=${val.nop_reward}) ===\n${val.nop_log}\n\n` +
+            `=== ORACLE LOG (reward=${val.oracle_reward}) ===\n${val.oracle_log}`;
+        }
+      }
+    }
+
+    async function triggerGenerate() {
+      const provider = document.getElementById('providerSelect').value;
+      await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, prefer_docker: true }),
+      });
+      if (!pollTimer) pollTimer = setInterval(fetchStatus, 1000);
+      fetchStatus();
+    }
+
+    async function triggerValidate() {
+      await fetch('/api/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefer_docker: true }),
+      });
+      fetchStatus();
+    }
+
+    async function triggerExport() {
+      const res = await fetch('/api/export', { method: 'POST' });
+      const data = await res.json();
+      const banner = document.getElementById('exportBanner');
+      banner.textContent = `Exported to ${data.report_path} & ${data.summary_path}`;
+      banner.classList.remove('hidden');
+    }
+
+    fetchStatus();
+  </script>
+</body>
+</html>

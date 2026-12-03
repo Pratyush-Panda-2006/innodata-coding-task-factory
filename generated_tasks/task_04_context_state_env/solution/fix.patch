@@ -1,0 +1,84 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..feb054e 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -386,6 +386,7 @@ class Context:
+         #: the user object stored.
+         self.obj = obj
+         self._meta = getattr(parent, "meta", {})
++        self._state: dict[str, t.Any] = {}
+ 
+         #: A dictionary (-like object) with defaults for parameters.
+         if (
+@@ -529,6 +530,71 @@ class Context:
+         )
+         return self._protected_args
+ 
++    def set_state(self, key: str, value: t.Any) -> None:
++        """Store a value in this context's local state dictionary."""
++        self._state[key] = value
++
++    def get_state(
++        self, key: str, default: t.Any = None, inherit: bool = True
++    ) -> t.Any:
++        """Retrieve a state value, optionally walking parent contexts."""
++        cur: Context | None = self
++        while cur is not None:
++            if key in cur._state:
++                return cur._state[key]
++            if not inherit:
++                break
++            cur = cur.parent
++        return default
++
++    def require_state(
++        self,
++        key: str,
++        expected_type: type[t.Any] | None = None,
++        inherit: bool = True,
++    ) -> t.Any:
++        """Retrieve a required state value, raising LookupError or TypeError."""
++        sentinel = object()
++        cur: Context | None = self
++        value: t.Any = sentinel
++        while cur is not None:
++            if key in cur._state:
++                value = cur._state[key]
++                break
++            if not inherit:
++                break
++            cur = cur.parent
++        if value is sentinel:
++            raise LookupError(f"Missing required context state key: {key!r}")
++        if expected_type is not None and not isinstance(value, expected_type):
++            raise TypeError(
++                f"Context state {key!r} expected {expected_type.__name__}, "
++                f"got {type(value).__name__}"
++            )
++        return value
++
++    def resolve_envvar(
++        self,
++        name: str,
++        default: str | None = None,
++        environ: cabc.Mapping[str, str] | None = None,
++    ) -> str | None:
++        """Resolve an environment variable along the context hierarchy."""
++        env = os.environ if environ is None else environ
++        norm = name.upper().replace("-", "_")
++        cur: Context | None = self
++        has_prefix = False
++        while cur is not None:
++            if cur.auto_envvar_prefix:
++                has_prefix = True
++                candidate = f"{cur.auto_envvar_prefix}_{norm}".upper().replace("-", "_")
++                if candidate in env:
++                    return env[candidate]
++            cur = cur.parent
++        if not has_prefix and norm in env:
++            return env[norm]
++        return default
++
+     def to_info_dict(self) -> dict[str, t.Any]:
+         """Gather information that could be useful for a tool generating
+         user-facing documentation. This traverses the entire CLI

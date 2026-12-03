@@ -1,0 +1,132 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..49df165 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1749,6 +1749,10 @@ class Group(Command):
+ 
+         #: The registered subcommands by their exported names.
+         self.commands = commands
++        self._aliases: dict[str, str] = {}
++        self._command_aliases: dict[str, list[str]] = {}
++        self._before_command_hooks: list[t.Callable[[Context], t.Any]] = []
++        self._after_command_hooks: list[t.Callable[[Context, t.Any], t.Any]] = []
+ 
+         if no_args_is_help is None:
+             no_args_is_help = not invoke_without_command
+@@ -1800,7 +1804,12 @@ class Group(Command):
+         info_dict.update(commands=commands, chain=self.chain)
+         return info_dict
+ 
+-    def add_command(self, cmd: Command, name: str | None = None) -> None:
++    def add_command(
++        self,
++        cmd: Command,
++        name: str | None = None,
++        aliases: cabc.Sequence[str] | None = None,
++    ) -> None:
+         """Registers another :class:`Command` with this group.  If the name
+         is not provided, the name of the command is used.
+         """
+@@ -1809,6 +1818,11 @@ class Group(Command):
+             raise TypeError("Command has no name.")
+         _check_nested_chain(self, name, cmd, register=True)
+         self.commands[name] = cmd
++        if aliases:
++            alias_list = list(aliases)
++            self._command_aliases[name] = alias_list
++            for alias in alias_list:
++                self._aliases[alias] = name
+ 
+     @t.overload
+     def command(self, __func: t.Callable[..., t.Any]) -> Command: ...
+@@ -1846,12 +1860,14 @@ class Group(Command):
+             (func,) = args
+             args = ()
+ 
++        aliases = kwargs.pop("aliases", None)
++
+         if self.command_class and kwargs.get("cls") is None:
+             kwargs["cls"] = self.command_class
+ 
+         def decorator(f: t.Callable[..., t.Any]) -> Command:
+             cmd: Command = command(*args, **kwargs)(f)
+-            self.add_command(cmd)
++            self.add_command(cmd, aliases=aliases)
+             return cmd
+ 
+         if func is not None:
+@@ -1895,6 +1911,8 @@ class Group(Command):
+             (func,) = args
+             args = ()
+ 
++        aliases = kwargs.pop("aliases", None)
++
+         if self.group_class is not None and kwargs.get("cls") is None:
+             if self.group_class is type:
+                 kwargs["cls"] = type(self)
+@@ -1903,7 +1921,7 @@ class Group(Command):
+ 
+         def decorator(f: t.Callable[..., t.Any]) -> Group:
+             cmd: Group = group(*args, **kwargs)(f)
+-            self.add_command(cmd)
++            self.add_command(cmd, aliases=aliases)
+             return cmd
+ 
+         if func is not None:
+@@ -1956,11 +1974,30 @@ class Group(Command):
+ 
+         return decorator
+ 
++    def before_command(
++        self, f: t.Callable[[Context], t.Any]
++    ) -> t.Callable[[Context], t.Any]:
++        """Register a lifecycle hook called before a subcommand is invoked."""
++        self._before_command_hooks.append(f)
++        return f
++
++    def after_command(
++        self, f: t.Callable[[Context, t.Any], t.Any]
++    ) -> t.Callable[[Context, t.Any], t.Any]:
++        """Register a lifecycle hook called after a subcommand returns."""
++        self._after_command_hooks.append(f)
++        return f
++
+     def get_command(self, ctx: Context, cmd_name: str) -> Command | None:
+         """Given a context and a command name, this returns a :class:`Command`
+         object if it exists or returns ``None``.
+         """
+-        return self.commands.get(cmd_name)
++        if cmd_name in self.commands:
++            return self.commands[cmd_name]
++        canonical = self._aliases.get(cmd_name)
++        if canonical is not None:
++            return self.commands.get(canonical)
++        return None
+ 
+     def list_commands(self, ctx: Context) -> list[str]:
+         """Returns a list of subcommand names in the order they should appear."""
+@@ -1988,7 +2025,9 @@ class Group(Command):
+             if cmd.hidden:
+                 continue
+ 
+-            commands.append((subcommand, cmd))
++            aliases = self._command_aliases.get(subcommand)
++            display_name = f"{subcommand} ({', '.join(aliases)})" if aliases else subcommand
++            commands.append((display_name, cmd))
+ 
+         # allow for 3 times the default spacing
+         if len(commands):
+@@ -2051,7 +2090,12 @@ class Group(Command):
+                 super().invoke(ctx)
+                 sub_ctx = cmd.make_context(cmd_name, args, parent=ctx)
+                 with sub_ctx:
+-                    return _process_result(sub_ctx.command.invoke(sub_ctx))
++                    for hook in self._before_command_hooks:
++                        hook(sub_ctx)
++                    rv = sub_ctx.command.invoke(sub_ctx)
++                    for hook in self._after_command_hooks:
++                        hook(sub_ctx, rv)
++                    return _process_result(rv)
+ 
+         # In chain mode we create the contexts step by step, but after the
+         # base command has been invoked.  Because at that point we do not

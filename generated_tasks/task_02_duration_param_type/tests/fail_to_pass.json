@@ -1,0 +1,7 @@
+[
+  "tests/test_feature_duration_param_type.py::test_duration_single_and_compound_units",
+  "tests/test_feature_duration_param_type.py::test_duration_milliseconds_and_float_seconds",
+  "tests/test_feature_duration_param_type.py::test_duration_bounds_validation",
+  "tests/test_feature_duration_param_type.py::test_duration_rejects_negative_and_invalid_units",
+  "tests/test_feature_duration_param_type.py::test_duration_allow_negative_and_info_dict"
+]
