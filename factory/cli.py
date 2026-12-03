@@ -25,6 +25,13 @@ def cli() -> None:
 
 @cli.command()
 @click.option(
+    "--count",
+    default=5,
+    type=int,
+    show_default=True,
+    help="Number of distinct feature tasks to generate (up to 5).",
+)
+@click.option(
     "--provider",
     default=None,
     help="LLM provider (anthropic, openai, gemini, builtin). Defaults to LLM_PROVIDER env.",
@@ -35,13 +42,16 @@ def cli() -> None:
     default=False,
     help="Skip Harbor Docker CLI even if Docker daemon is running.",
 )
-def generate(provider: str | None, no_docker: bool) -> None:
-    """Analyze pallets/click, generate 5 Harbor v0.25.x tasks, and validate them."""
+def generate(count: int, provider: str | None, no_docker: bool) -> None:
+    """Analyze pallets/click, generate Harbor v0.25.x tasks, and validate them."""
     run = run_full_pipeline(
         llm_provider=provider,
         prefer_docker=not no_docker,
         on_log=click.echo,
     )
+    if count < len(run.validations):
+        run.validations = run.validations[:count]
+        run.tasks = run.tasks[:count]
     passed = sum(1 for v in run.validations if v.status == "PASSED")
     click.echo(f"\nCompleted run {run.run_id}: {passed}/{len(run.validations)} tasks PASSED.")
     if passed != len(run.validations):

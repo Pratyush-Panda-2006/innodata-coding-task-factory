@@ -47,13 +47,13 @@ cp .env.example .env
 
 ```bash
 # 1. Generate and validate 5 distinct Harbor v0.25.x tasks
-factory generate
+python -m factory.cli generate --count 5
 
 # 2. Re-validate existing packages in generated_tasks/
-factory validate
+python -m factory.cli validate
 
 # 3. Export validation_evidence/report.json and validation_evidence/SUMMARY.md
-factory export-evidence
+python -m factory.cli export-evidence
 ```
 
 ## Harbor v0.25.x Docker Validation
@@ -68,12 +68,19 @@ harbor run -p generated_tasks/task_01_option_exclusivity -a nop -k 1 -o .harbor_
 harbor run -p generated_tasks/task_01_option_exclusivity -a oracle -k 1 -o .harbor_out/oracle --no-delete -y
 ```
 
-## Web Dashboard
+## Web Dashboard (Newsprint Editorial UI)
 
-Start the FastAPI + Tailwind CSS dashboard:
+Start the FastAPI backend (serves the built React 19 Newsprint frontend at `http://127.0.0.1:8000`):
 
 ```bash
-uvicorn web.app:app --host 127.0.0.1 --port 8000
+uvicorn web.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000` in your browser to trigger task generation, inspect `instruction.md`, `solution/fix.patch`, and `fail_to_pass.json` / `pass_to_pass.json`, view the `nop` vs `oracle` validation matrix, and export evidence.
+To run or rebuild the React 19 + Vite + Tailwind CSS frontend during development:
+
+```bash
+cd web/frontend
+npm install
+npm run build   # production bundle served by FastAPI
+npm run dev     # Vite dev server on http://localhost:5173 (proxies /api to :8000)
+```

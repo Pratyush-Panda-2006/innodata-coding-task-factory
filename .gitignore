@@ -7,3 +7,4 @@ __pycache__/
 .env
 .harbor_runs/
 .harbor_out/
+web/frontend/node_modules/

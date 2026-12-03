@@ -1,4 +1,4 @@
-"""FastAPI backend for Coding Task Factory dashboard."""
+"""FastAPI backend for Coding Task Factory — Newsprint Dashboard & Harbor API."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from factory.pipeline import (
@@ -23,7 +25,18 @@ from factory.pipeline import (
 from factory.schemas import CATEGORY_LABELS, PipelineRun
 from factory.validator import find_harbor_executable, is_docker_available
 
-app = FastAPI(title="Coding Task Factory — Harbor v0.25.x", version="0.1.0")
+app = FastAPI(title="The Task Factory Chronicle — Harbor v0.25.x", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
+if (FRONTEND_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 _STATE_LOCK = threading.Lock()
 _CURRENT_RUN: PipelineRun | None = None
@@ -33,6 +46,9 @@ _IS_RUNNING = False
 class GenerateRequest(BaseModel):
     provider: str | None = None
     prefer_docker: bool = True
+    repo_url: str | None = None
+    base_commit: str | None = None
+    count: int = 5
 
 
 def _load_persisted_run() -> PipelineRun | None:
@@ -60,8 +76,11 @@ def _load_persisted_run() -> PipelineRun | None:
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    html_path = Path(__file__).parent / "static" / "index.html"
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+    dist_index = FRONTEND_DIST / "index.html"
+    if dist_index.exists():
+        return HTMLResponse(dist_index.read_text(encoding="utf-8"))
+    fallback = Path(__file__).parent / "static" / "index.html"
+    return HTMLResponse(fallback.read_text(encoding="utf-8"))
 
 
 @app.get("/api/status")
@@ -90,8 +109,8 @@ def trigger_generate(req: GenerateRequest) -> dict[str, str]:
             run_id="starting",
             started_at=datetime.now(timezone.utc).isoformat(),
             status="running",
-            repo_url=cfg["repo_url"],
-            base_commit=cfg["base_commit"],
+            repo_url=req.repo_url or cfg["repo_url"],
+            base_commit=req.base_commit or cfg["base_commit"],
             base_tag=cfg["base_tag"],
             llm_provider=req.provider or cfg["llm_provider"],
             logs=["Initializing Coding Task Factory pipeline..."],
@@ -177,6 +196,24 @@ def trigger_export() -> dict[str, str]:
         "summary_path": str(summary_path),
         "summary_markdown": summary_path.read_text(encoding="utf-8"),
     }
+
+
+@app.get("/api/evidence/summary")
+def download_summary() -> FileResponse:
+    cfg = load_settings()
+    summary_path = Path(cfg["validation_evidence_dir"]) / "SUMMARY.md"
+    if not summary_path.exists():
+        raise HTTPException(status_code=404, detail="SUMMARY.md not found.")
+    return FileResponse(summary_path, media_type="text/markdown", filename="SUMMARY.md")
+
+
+@app.get("/api/evidence/report")
+def download_report() -> FileResponse:
+    cfg = load_settings()
+    report_path = Path(cfg["validation_evidence_dir"]) / "report.json"
+    if not report_path.exists():
+        raise HTTPException(status_code=404, detail="report.json not found.")
+    return FileResponse(report_path, media_type="application/json", filename="report.json")
 
 
 @app.get("/api/logs/stream")
